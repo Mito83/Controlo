@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Controle Inteligente</title>
+
+<style>
+body {
+    font-family: Arial;
+    background: linear-gradient(135deg,#4facfe,#00f2fe);
+    margin:0;
+    color:#333;
+}
+
+.container {
+    background:white;
+    margin:20px auto;
+    padding:20px;
+    width:95%;
+    max-width:500px;
+    border-radius:15px;
+    box-shadow:0 5px 15px rgba(0,0,0,0.2);
+}
+
+h2,h3 { margin:10px 0; }
+
+input, select, button {
+    width:100%;
+    padding:12px;
+    margin:6px 0;
+    border-radius:8px;
+    border:1px solid #ccc;
+}
+
+button {
+    background:#4facfe;
+    color:white;
+    border:none;
+    font-weight:bold;
+}
+
+button:hover {
+    background:#007bff;
+}
+
+.registro {
+    background:#f1f1f1;
+    padding:10px;
+    margin:8px 0;
+    border-radius:8px;
+}
+
+.topo {
+    text-align:center;
+    font-weight:bold;
+    margin-bottom:10px;
+}
+
+.status-ok { color:green; }
+.status-bad { color:red; }
+</style>
+</head>
+
+<body>
+
+<div class="container" id="auth">
+    <h2>🔐 Login / Cadastro</h2>
+    <input id="user" placeholder="Usuário">
+    <input id="pass" type="password" placeholder="Senha">
+    <button onclick="registrar()">Cadastrar</button>
+    <button onclick="login()">Entrar</button>
+</div>
+
+<div class="container" id="app" style="display:none;">
+
+    <div class="topo">
+        👤 <span id="nomeUser"></span>
+    </div>
+
+    <h3>🎯 Meta Mensal</h3>
+    <input type="number" id="meta" placeholder="Definir meta">
+    <button onclick="salvarMeta()">Salvar Meta</button>
+
+    <p>Meta: <b id="metaAtual">0</b></p>
+    <p id="statusMeta"></p>
+
+    <hr>
+
+    <h3>📅 Registro Diário</h3>
+
+    <input type="number" id="entrada" placeholder="Entrada">
+    <input type="number" id="saida" placeholder="Saída">
+
+    <select id="categoria">
+        <option>Geral</option>
+        <option>Comida</option>
+        <option>Transporte</option>
+        <option>Farmácia</option>
+    </select>
+
+    <button onclick="adicionar()">Adicionar</button>
+
+    <h3>📊 Totais</h3>
+    <p>Hoje: <b id="totalDia">0</b></p>
+    <p>Mês: <b id="totalMes">0</b></p>
+
+    <div id="lista"></div>
+
+    <button onclick="logout()">Sair</button>
+</div>
+
+<script>
+
+// BASE
+let usuarios = JSON.parse(localStorage.getItem("usuarios")) || [];
+let usuarioAtual = null;
+
+// CADASTRO
+function registrar(){
+    let u = user.value.trim();
+    let p = pass.value.trim();
+
+    if(!u || !p) return alert("Preencha tudo");
+
+    if(usuarios.find(x=>x.user===u))
+        return alert("Usuário já existe");
+
+    usuarios.push({user:u, pass:p, registros:[], metas:{}});
+    salvar();
+    alert("Conta criada!");
+}
+
+// LOGIN
+function login(){
+    let u = user.value;
+    let p = pass.value;
+
+    let userOk = usuarios.find(x=>x.user===u && x.pass===p);
+    if(!userOk) return alert("Erro no login");
+
+    usuarioAtual = userOk;
+    auth.style.display="none";
+    app.style.display="block";
+    nomeUser.innerText = u;
+
+    carregar();
+}
+
+// LOGOUT
+function logout(){
+    usuarioAtual=null;
+    app.style.display="none";
+    auth.style.display="block";
+}
+
+// SALVAR
+function salvar(){
+    localStorage.setItem("usuarios", JSON.stringify(usuarios));
+}
+
+// META
+function salvarMeta(){
+    let mes = new Date().getMonth();
+    usuarioAtual.metas[mes] = Number(meta.value);
+    salvar();
+    carregar();
+}
+
+// ADICIONAR
+function adicionar(){
+    let entrada = Number(document.getElementById("entrada").value)||0;
+    let saida = Number(document.getElementById("saida").value)||0;
+    let categoria = categoriaSel.value;
+
+    let data = new Date().toLocaleDateString();
+    let mes = new Date().getMonth();
+
+    usuarioAtual.registros.push({data, entrada, saida, categoria, mes});
+    salvar();
+    carregar();
+}
+
+// APAGAR
+function apagar(i){
+    usuarioAtual.registros.splice(i,1);
+    salvar();
+    carregar();
+}
+
+// EDITAR
+function editar(i){
+    let novo = prompt("Nova entrada:");
+    if(novo!==null){
+        usuarioAtual.registros[i].entrada = Number(novo);
+        salvar();
+        carregar();
+    }
+}
+
+// CARREGAR
+function carregar(){
+    lista.innerHTML="";
+
+    let hoje = new Date().toLocaleDateString();
+    let mesAtual = new Date().getMonth();
+
+    let totalDia=0, totalMes=0;
+
+    usuarioAtual.registros.forEach((r,i)=>{
+        let saldo = r.entrada - r.saida;
+
+        if(r.mes===mesAtual) totalMes+=saldo;
+        if(r.data===hoje) totalDia+=saldo;
+
+        lista.innerHTML += `
+        <div class="registro">
+        ${r.data} (${r.categoria})<br>
+        +${r.entrada} | -${r.saida}<br>
+        <button onclick="editar(${i})">✏️</button>
+        <button onclick="apagar(${i})">❌</button>
+        </div>`;
+    });
+
+    totalDiaSpan.innerText=totalDia;
+    totalMesSpan.innerText=totalMes;
+
+    let metaMes = usuarioAtual.metas[mesAtual]||0;
+    metaAtual.innerText=metaMes;
+
+    if(totalMes>=metaMes){
+        statusMeta.innerHTML="✅ Meta atingida";
+        statusMeta.className="status-ok";
+    } else {
+        statusMeta.innerHTML="❌ Faltam "+(metaMes-totalMes);
+        statusMeta.className="status-bad";
+    }
+
+    let anterior = usuarioAtual.metas[mesAtual-1];
+    if(anterior){
+        if(metaMes>anterior)
+            statusMeta.innerHTML+=" (⬆ Melhor)";
+        else
+            statusMeta.innerHTML+=" (⬇ Não superou)";
+    }
+}
+
+// REFERÊNCIAS
+let auth=document.getElementById("auth");
+let app=document.getElementById("app");
+let lista=document.getElementById("lista");
+let totalDiaSpan=document.getElementById("totalDia");
+let totalMesSpan=document.getElementById("totalMes");
+let metaAtual=document.getElementById("metaAtual");
+let statusMeta=document.getElementById("statusMeta");
+let categoriaSel=document.getElementById("categoria");
+
+</script>
+
+</body>
+</html>
